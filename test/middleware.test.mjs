@@ -257,6 +257,9 @@ test('markHomeCacheDirty uses the same TTL as the HTML cache', async () => {
   const puts = [];
   const env = {
     NAV_AUTH: {
+      async get() {
+        return null;
+      },
       async put(key, value, options) {
         puts.push({ key, options });
       },
@@ -270,6 +273,29 @@ test('markHomeCacheDirty uses the same TTL as the HTML cache', async () => {
   for (const entry of ttlPuts) {
     assert.equal(entry.options.expirationTtl, HOME_CACHE_TTL);
   }
+});
+
+test('markHomeCacheDirty skips KV writes when dirty markers already exist', async () => {
+  // 批量写入时 dirty 标记通常已存在；重复写入会白白消耗 KV 每日写入额度。
+  const store = new Map([
+    [getHomeDirtyKey('public'), 'dirty'],
+    [getHomeDirtyKey('private'), 'dirty'],
+  ]);
+  const puts = [];
+  const env = {
+    NAV_AUTH: {
+      async get(key) {
+        return store.get(key) ?? null;
+      },
+      async put(key) {
+        puts.push(key);
+      },
+    },
+  };
+
+  await markHomeCacheDirty(env, 'all');
+
+  assert.equal(puts.filter(key => key.startsWith('home_dirty_')).length, 0);
 });
 
 test('onRequest adds security headers to Pages Functions responses', async () => {

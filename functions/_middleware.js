@@ -218,8 +218,15 @@ export async function markHomeCacheDirty(env, scope = 'all') {
       keys.push(getHomeDirtyKey('private'));
     }
 
+    // KV 免费版每天只有 1000 次写入，且全账号共用。批量写入（逐条补描述、书签同步等）
+    // 若每次都重写 dirty 标记，几百次请求就会耗尽额度。标记已存在时跳过写入：
+    // 首页缓存键本身按 D1 generation 隔离，上面已轮换版本，旧 HTML 不会再被读到。
     await Promise.all(
-      keys.map(key => env.NAV_AUTH.put(key, dirtyValue, { expirationTtl: HOME_CACHE_TTL }))
+      keys.map(async (key) => {
+        const existing = await env.NAV_AUTH.get(key);
+        if (existing) return;
+        await env.NAV_AUTH.put(key, dirtyValue, { expirationTtl: HOME_CACHE_TTL });
+      })
     );
   } catch (e) {
     console.error('Failed to mark home cache dirty:', e);

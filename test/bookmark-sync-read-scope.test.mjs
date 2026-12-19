@@ -345,7 +345,8 @@ test('无改动同步只读 15 条 SQL，本机修改复用初次预览，旧服
   }, async () => true);
   assert.deepEqual(modes, ['project', 'preview', 'apply', 'project', 'preview']);
   assert.equal(c.calls.length, 62);
-  assert.deepEqual(c.kv, ['put', 'put']);
+  // dirty 标记已在初次同步时写入，这里只读取确认，不重复写 KV。
+  assert.deepEqual(c.kv, ['get', 'get']);
   assert.equal(f.db.prepare('SELECT name FROM sites').get().name, '本机修改');
   modes.length = 0;
   await applyTwoWay(f.config, f.read, async (config, body) => {
